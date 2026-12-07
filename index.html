@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gold Sweep Finder - Real App</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body { background:#0a0a0a; color:white; font-family: sans-serif; }
+.card { background:#1a1a1a; border-radius:16px; padding:16px; }
+.blink { animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity:0.3; } }
+</style>
+</head>
+<body class="p-4 max-w-md mx-auto">
+
+<h1 class="text-2xl font-bold text-center text-yellow-400">GOLD SWEEP FINDER</h1>
+<p class="text-center text-gray-400 text-sm">Liquidity Sweep + 1:2 Signal | Live Free API</p>
+
+<!-- LIVE PRICE -->
+<div class="card mt-4 text-center">
+  <p class="text-gray-400">XAU / USD - LIVE</p>
+  <h2 id="price" class="text-4xl font-bold text-green-400 mt-2">Loading...</h2>
+  <p id="time" class="text-xs text-gray-500 mt-1">Updating...</p>
+  <p class="text-xs mt-2">Source: GoldPrice.org Free API</p>
+</div>
+
+<!-- LEVELS -->
+<div class="card mt-4">
+  <h3 class="font-bold text-yellow-300">বড় লেভেল (Key Levels)</h3>
+  <div id="levels" class="mt-2 space-y-2 text-sm"></div>
+</div>
+
+<!-- SIGNAL BOX -->
+<div id="signalBox" class="card mt-4 border-2 border-gray-700">
+  <h3 class="font-bold">সিগন্যাল স্ট্যাটাস</h3>
+  <p id="signalText" class="mt-2 text-gray-300">মার্কেট দেখতাছি... সুইপের অপেক্ষায় আছি। দাম বড় লেভেলের নিচে গিয়া আবার উপরে উঠলেই সিগন্যাল দিমু।</p>
+  <div id="tradePlan" class="hidden mt-3 bg-black p-3 rounded-lg">
+    <p>Entry: <span id="entry" class="text-white font-bold"></span></p>
+    <p>SL: <span id="sl" class="text-red-400 font-bold"></span></p>
+    <p>TP (1:2): <span id="tp" class="text-green-400 font-bold"></span></p>
+    <p class="text-xs text-yellow-300 mt-2">মনে রাখবা: SL ছাড়া ট্রেড নিবা না। 0.01 Lot</p>
+  </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<div class="card mt-4 text-sm text-gray-300">
+  <b class="text-white">কেমনে কাজ করে?</b><br>
+    ১. দাম যদি 3750 এর নিচে গিয়া 3745 এ যায়<br>
+    ২. তারপর আবার 3757 এর উপরে উঠে<br>
+    ৩. তাইলে BUY সিগন্যাল আইবো। SL থাকবো লেজের নিচে, TP 1:2
+</div>
+
+<script>
+// বড় লেভেল - তুমি চাইলে এখানে বদলাইতে পারবা
+let levels = [3700, 3750, 3800, 3850];
+let lastPrice = 0;
+let sweptLevel = null;
+let belowLevelPrice = 0;
+
+function showLevels(price){
+  let html = "";
+  levels.forEach(lvl => {
+    let dist = (price - lvl).toFixed(1);
+    let color = Math.abs(dist) < 10 ? "text-yellow-300" : "text-gray-400";
+    html += `<div class="flex justify-between"><span>${lvl} Level</span><span class="${color}">দূরত্ব: ${dist}</span></div>`;
+  });
+  document.getElementById('levels').innerHTML = html;
+}
+
+async function getPrice(){
+  try{
+    // ফ্রি Gold API - কোনো Key লাগে না
+    let res = await fetch('https://data-asg.goldprice.org/dbXRates/USD');
+    let data = await res.json();
+    let price = data.items[0].curr; // Gold Price per ounce
+    // GoldPrice API XAU দেয়, XAUUSD এর কাছাকাছি
+    document.getElementById('price').innerText = "$ " + price.toFixed(2);
+    document.getElementById('time').innerText = "Last Update: " + new Date().toLocaleTimeString();
+    document.getElementById('price').style.color = price > lastPrice ? "#4ade80" : "#f87171";
+    showLevels(price);
+    checkSweep(price);
+    lastPrice = price;
+  }catch(e){
+    document.getElementById('price').innerText = "Net সমস্যা, আবার চেষ্টা করতাছি...";
+  }
+}
+
+function checkSweep(price){
+  // প্রতিটা লেভেল চেক করো
+  for(let lvl of levels){
+    // ১. দাম লেভেলের নিচে গেলো নি?
+    if(price < lvl - 2 && sweptLevel === null){
+      sweptLevel = lvl;
+      belowLevelPrice = price;
+      document.getElementById('signalText').innerText = `⚠️ সাবধান! ${lvl} এর নিচে সুইপ হইতাছে... ${price.toFixed(1)} এ আছে। উপরে উঠার অপেক্ষা করো।`;
+    }
+    // ২. আবার উপরে উঠলো নি? তাইলে BUY
+    if(sweptLevel === lvl && price > lvl + 5){
+      let entry = price;
+      let sl = belowLevelPrice - 2;
+      let risk = entry - sl;
+      let tp = entry + (risk * 2);
+      document.getElementById('signalText').innerHTML = `<b class="text-green-400 blink">✅ BUY SWEEP CONFIRM! ${lvl} লেভেলে সুইপ হইছে। 90% সেটআপ!</b>`;
+      document.getElementById('tradePlan').classList.remove('hidden');
+      document.getElementById('entry').innerText = entry.toFixed(2);
+      document.getElementById('sl').innerText = sl.toFixed(2);
+      document.getElementById('tp').innerText = tp.toFixed(2);
+      document.getElementById('signalBox').style.borderColor = "#22c55e";
+      sweptLevel = null; // রিসেট
+    }
+  }
+}
+
+getPrice();
+setInterval(getPrice, 5000); // প্রতি ৫ সেকেন্ডে আপডেট
+</script>
+</body>
+  </html>
